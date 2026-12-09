@@ -1,12 +1,19 @@
+import { readStorage, writeStorage } from "./game/storage.js";
+
 const levels = [...document.querySelectorAll(".level-card")];
 const launchScreen = document.querySelector("#launch-screen");
 const gameScreen = document.querySelector("#game-screen");
+const gameLoading = document.querySelector("#game-loading");
 const startButton = document.querySelector("#start-game");
 const creditsDialog = document.querySelector("#credits-dialog");
+const easterEggTrigger = document.querySelector("#easter-egg-trigger");
 let gameFrame = null;
 let gameFrameReady = false;
 let startWhenReady = false;
-let selectedLevel = localStorage.getItem("dino-dash-level") || "medium";
+let frameLoadTimer = 0;
+let logoTapCount = 0;
+let logoTapTimer = 0;
+let selectedLevel = readStorage("dino-dash-level") || "medium";
 
 if (!levels.some((level) => level.dataset.level === selectedLevel)) {
   selectedLevel = "medium";
@@ -14,7 +21,7 @@ if (!levels.some((level) => level.dataset.level === selectedLevel)) {
 
 function selectLevel(level) {
   selectedLevel = level;
-  localStorage.setItem("dino-dash-level", level);
+  writeStorage("dino-dash-level", level);
   levels.forEach((button) => {
     const selected = button.dataset.level === level;
     button.classList.toggle("selected", selected);
@@ -30,13 +37,9 @@ function createGameFrame() {
   gameFrame.allow = "autoplay";
   gameFrame.loading = "eager";
   gameFrame.tabIndex = 0;
-  gameFrame.addEventListener("load", () => {
-    gameFrameReady = true;
-    const start = startWhenReady;
-    startWhenReady = false;
-    sendDifficulty(start);
-    if (!gameScreen.hidden) gameFrame.focus({ preventScroll: true });
-  });
+  frameLoadTimer = window.setTimeout(() => {
+    showFrameError("The game is taking longer than expected to load. Refresh the page and try again.");
+  }, 15000);
   gameScreen.append(gameFrame);
   gameFrame.src = "game.html";
 }
@@ -53,6 +56,31 @@ function sendDifficulty(start = false) {
   );
 }
 
+window.addEventListener("message", (event) => {
+  if (event.source !== gameFrame?.contentWindow) return;
+  if (event.data?.type === "dino-dash:error") {
+    showFrameError(event.data.message);
+    return;
+  }
+  if (event.data?.type === "dino-dash:ready") {
+    clearTimeout(frameLoadTimer);
+    gameFrameReady = true;
+    gameFrame.classList.add("is-ready");
+    gameLoading.hidden = true;
+    const start = startWhenReady;
+    startWhenReady = false;
+    sendDifficulty(start);
+    if (!gameScreen.hidden) gameFrame.focus({ preventScroll: true });
+  }
+});
+
+function showFrameError(message) {
+  clearTimeout(frameLoadTimer);
+  gameLoading.querySelector(".loading-spinner").hidden = true;
+  gameLoading.querySelector(".loading-message").textContent = message;
+  gameLoading.classList.add("has-error");
+}
+
 function showGame(startImmediately = false) {
   launchScreen.hidden = true;
   gameScreen.hidden = false;
@@ -65,7 +93,18 @@ levels.forEach((button) =>
   button.addEventListener("click", () => selectLevel(button.dataset.level)),
 );
 startButton.addEventListener("click", () => showGame());
-document.querySelector("#open-credits").addEventListener("click", () => creditsDialog.showModal());
+easterEggTrigger.addEventListener("click", () => {
+  logoTapCount += 1;
+  clearTimeout(logoTapTimer);
+  if (logoTapCount === 5) {
+    logoTapCount = 0;
+    creditsDialog.showModal();
+    return;
+  }
+  logoTapTimer = window.setTimeout(() => {
+    logoTapCount = 0;
+  }, 1500);
+});
 document.querySelector(".credits-close").addEventListener("click", () => creditsDialog.close());
 creditsDialog.addEventListener("click", (event) => {
   if (event.target === creditsDialog) creditsDialog.close();
@@ -85,3 +124,4 @@ window.addEventListener("keydown", (event) => {
 });
 
 selectLevel(selectedLevel);
+

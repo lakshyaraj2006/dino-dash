@@ -1,45 +1,97 @@
 export class AudioManager {
   constructor() {
     this.context = null;
-    this.music = new Audio(
-      new URL("../../assets/audios/music.mp3", import.meta.url),
-    );
-    this.music.loop = true;
-    this.music.preload = "auto";
-    this.music.volume = 1;
+    this.music = this.createAudio("../../assets/audios/music.mp3");
+    if (this.music) {
+      this.music.loop = true;
+      this.music.preload = "auto";
+      this.music.volume = 1;
+    }
     this.effects = {
-      wohoo: new Audio(new URL("../../assets/audios/wohoo.mp3", import.meta.url)),
-      fireworks: new Audio(new URL("../../assets/audios/fireworks.mp3", import.meta.url)),
+      wohoo: this.createAudio("../../assets/audios/wohoo.mp3"),
+      fireworks: this.createAudio("../../assets/audios/fireworks.mp3"),
     };
-    Object.values(this.effects).forEach((audio) => {
+    Object.values(this.effects).filter(Boolean).forEach((audio) => {
       audio.preload = "auto";
       audio.volume = 1;
+      audio.addEventListener("error", () => this.reportUnavailable());
     });
+    this.available = Boolean(this.music || Object.values(this.effects).some(Boolean));
+    this.synthAvailable = Boolean(globalThis.AudioContext || globalThis.webkitAudioContext);
+    this.music?.addEventListener("error", () => this.reportUnavailable());
+  }
+
+  reportUnavailable() {
+    this.available = false;
+    this.onUnavailable?.();
+  }
+
+  createAudio(path) {
+    try {
+      if (typeof globalThis.Audio !== "function") return null;
+      return new globalThis.Audio(new URL(path, import.meta.url));
+    } catch {
+      return null;
+    }
   }
 
   unlock() {
     // Browsers require a user gesture before starting audio playback.
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    this.context ||= new AudioContextClass();
-    if (this.context.state === "suspended") this.context.resume();
+    const AudioContextClass =
+      globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioContextClass) {
+      this.synthAvailable = false;
+      this.onUnavailable?.();
+      return;
+    }
+    try {
+      this.context ||= new AudioContextClass();
+      if (this.context.state === "suspended")
+        this.context.resume()?.catch(() => this.reportUnavailable());
+    } catch {
+      this.context = null;
+      this.synthAvailable = false;
+      this.onUnavailable?.();
+    }
   }
 
   startMusic() {
-    if (this.music.paused) this.music.play().catch(() => {});
+    if (this.music?.paused) this.playMedia(this.music);
+  }
+
+  playMedia(audio, restart = false) {
+    try {
+      if (restart) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      audio.play()?.catch(() => this.reportUnavailable());
+    } catch {
+      this.reportUnavailable();
+    }
+  }
+
+  pauseMusic() {
+    try {
+      this.music?.pause();
+    } catch {
+      this.reportUnavailable();
+    }
   }
 
   stopMusic() {
-    this.music.pause();
-    this.music.currentTime = 0;
+    try {
+      this.music?.pause();
+      if (this.music) this.music.currentTime = 0;
+    } catch {
+      this.reportUnavailable();
+    }
   }
 
   play(effect) {
     const recording = this.effects[effect];
     if (recording) {
-      recording.pause();
-      recording.currentTime = 0;
-      recording.play().catch(() => {});
+      this.playMedia(recording, true);
       return;
     }
     if (!this.context || this.context.state !== "running") return;
@@ -86,10 +138,14 @@ export class AudioManager {
 
   destroy() {
     this.stopMusic();
-    Object.values(this.effects).forEach((audio) => {
+    Object.values(this.effects).filter(Boolean).forEach((audio) => {
       audio.pause();
       audio.currentTime = 0;
     });
-    this.context?.close();
+    try {
+      this.context?.close()?.catch(() => {});
+    } catch {
+      this.context = null;
+    }
   }
 }

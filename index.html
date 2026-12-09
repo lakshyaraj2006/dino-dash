@@ -15,7 +15,7 @@
   <body>
     <main class="page-shell">
       <header class="topbar">
-        <a class="brand" href="index.html" aria-label="Dino Dash home"><span class="brand-mark">d.</span><span>DINO DASH</span></a>
+        <div class="brand"><button class="brand-mark" id="easter-egg-trigger" type="button" aria-label="Dino Dash mark. Activate five times quickly for credits.">d.</button><a class="brand-name" href="index.html">DINO DASH</a></div>
         <div class="top-note"><span class="live-dot"></span> YOUR DAILY DOSE OF PREHISTORY</div>
         <a class="sound-toggle" href="https://en.wikipedia.org/wiki/Tyrannosaurus" target="_blank" rel="noreferrer">MEET YOUR RUNNER <span aria-hidden="true">↗</span></a>
       </header>
@@ -37,24 +37,43 @@
       </section>
 
       <section class="game-screen" id="game-screen" aria-label="Dino Dash game" hidden>
+        <div class="game-loading" id="game-loading" role="status" aria-live="polite">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <span class="loading-message">Loading your game…</span>
+        </div>
       </section>
 
       <footer class="footer">
         <div class="footer-tip"><span class="tip-icon">✳</span><span><strong>A little tip</strong> — the ground gets faster the longer you survive.</span></div>
-        <div class="footer-controls"><span>MADE FOR THE LONG RUN</span><span class="footer-separator">·</span><a href="https://www.youtube.com/watch?v=-tJ23mRbmps" target="_blank" rel="noreferrer">MUSIC: POWERUP! — JEREMY BLAKE</a><span class="footer-separator">·</span><button class="credits-trigger" id="open-credits" type="button">✳ EASTER EGG: CREDITS</button></div>
+        <div class="footer-controls"><span>MADE FOR THE LONG RUN</span><span class="footer-separator">·</span><a href="https://www.youtube.com/watch?v=-tJ23mRbmps" target="_blank" rel="noreferrer">MUSIC: POWERUP! — JEREMY BLAKE</a></div>
       </footer>
     </main>
     <dialog class="credits-dialog" id="credits-dialog" aria-labelledby="credits-title">
-      <button class="credits-close" type="button" aria-label="Close credits">×</button>
-      <span class="credits-kicker">A LITTLE BEHIND THE SCENES</span>
-      <h2 id="credits-title">The people & sounds</h2>
-      <p class="credits-developer"><strong>Developed &amp; Designed by:</strong><br />Lakshyaraj Dash</p>
-      <div class="credits-list">
-        <h3>Music</h3>
-        <p><a href="https://www.youtube.com/watch?v=-tJ23mRbmps" target="_blank" rel="noreferrer">“Powerup!” — Jeremy Blake</a><br />YouTube Audio Library</p>
-        <h3>Sound effects</h3>
-        <p><a href="https://pixabay.com/sound-effects/people-woohoo-1-92954/" target="_blank" rel="noreferrer">“woohoo 1” — UncleSigmund (Freesound)</a><br /><a href="https://pixabay.com/service/license-summary/" target="_blank" rel="noreferrer">Pixabay Content License</a></p>
-        <p><a href="https://pixabay.com/sound-effects/film-special-effects-single-firework-sound-190315/" target="_blank" rel="noreferrer">“Single Firework Sound” — Alex_Jauk</a><br /><a href="https://pixabay.com/service/license-summary/" target="_blank" rel="noreferrer">Pixabay Content License</a></p>
+      <div class="credits-card">
+        <button class="credits-close" type="button">Back to the dig <span aria-hidden="true">↩</span></button>
+        <span class="credits-kicker">SECRET FIELD NOTES · NO. 05</span>
+        <div class="credits-mascot" aria-hidden="true"><span class="credits-dino">🦖</span><span class="credits-egg">🥚</span><span class="credits-spark">✦</span></div>
+        <h2 id="credits-title">Fossil find!</h2>
+        <p class="credits-intro">You found the crew behind this prehistoric sprint.</p>
+        <article class="credit-ticket developer-ticket">
+          <span class="credit-stamp">THE GAME MAKER</span>
+          <div><h3>Developed &amp; Designed by</h3><p>Lakshyaraj Dash</p></div>
+          <span class="ticket-bone" aria-hidden="true">🦴</span>
+        </article>
+        <div class="credits-tickets">
+          <article class="credit-ticket">
+            <span class="ticket-icon" aria-hidden="true">🎵</span>
+            <h3>Run soundtrack</h3>
+            <p><a href="https://www.youtube.com/watch?v=-tJ23mRbmps" target="_blank" rel="noreferrer">“Powerup!” — Jeremy Blake</a><br />YouTube Audio Library</p>
+          </article>
+          <article class="credit-ticket">
+            <span class="ticket-icon" aria-hidden="true">🎆</span>
+            <h3>Victory noises</h3>
+            <p><a href="https://pixabay.com/sound-effects/people-woohoo-1-92954/" target="_blank" rel="noreferrer">“woohoo 1” — UncleSigmund</a><br />Freesound via <a href="https://pixabay.com/service/license-summary/" target="_blank" rel="noreferrer">Pixabay Content License</a></p>
+            <p><a href="https://pixabay.com/sound-effects/film-special-effects-single-firework-sound-190315/" target="_blank" rel="noreferrer">“Single Firework Sound” — Alex_Jauk</a><br /><a href="https://pixabay.com/service/license-summary/" target="_blank" rel="noreferrer">Pixabay Content License</a></p>
+          </article>
+        </div>
+        <p class="credits-footnote">Thanks for digging around. You’ve earned a tiny roar. Rawr!</p>
       </div>
     </dialog>
     <script type="module" src="src/launch.js"></script>

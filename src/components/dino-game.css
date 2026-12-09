@@ -294,6 +294,16 @@ button:disabled {
   align-items: center;
   gap: 9px;
 }
+.runtime-note {
+  max-width: 240px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.runtime-note[hidden] {
+  display: none;
+}
 .touch {
   display: none;
   position: absolute;
@@ -403,5 +413,25 @@ button:disabled {
     border-color: #495a41;
     background: #20261eed;
     color: #b5d69f;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score.milestone,
+  .best.score.clicked-blink,
+  .firework-spark {
+    animation: none !important;
+  }
+  .firework-spark {
+    display: none;
+  }
+  .new-record-banner.show {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  button,
+  .run-button {
+    transition: none;
   }
 }

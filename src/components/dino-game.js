@@ -1,5 +1,6 @@
 import { DinoRunner } from "../game/dino-runner.js";
 import { AudioManager } from "../game/audio-manager.js";
+import { canUseStorage } from "../game/storage.js";
 
 class DinoGame extends HTMLElement {
   constructor() {
@@ -11,12 +12,14 @@ class DinoGame extends HTMLElement {
       <section class="frame" aria-label="Dino Dash game">
         <div class="bar"><div class="status"><span class="status-dot"></span><span class="status-text">READY WHEN YOU ARE</span></div><div class="scores"><span>HI <button class="score best" type="button" title="Click twice within 3 seconds to reset your high score" aria-label="High score. Click twice within 3 seconds to reset it.">00000</button></span><span>SCORE <b class="score current">00000</b></span></div></div>
         <div class="stage"><canvas aria-label="A dinosaur runs across a desert landscape with cacti and flying birds" role="img"></canvas><div class="overlay"><h2>Ready, little dino?</h2><p>There's a whole horizon out there.</p><p class="start-hint">PRESS SPACE OR TAP TO START</p></div><div class="fireworks" aria-hidden="true"></div><div class="new-record-banner" aria-live="polite" hidden>CONGRATULATIONS!!<br>NEW HIGH SCORE</div><div class="touch" aria-hidden="true"></div></div>
-        <div class="actions"><div class="controls"><span class="control"><kbd>SPACE</kbd><span>jump</span></span><span class="control"><kbd>↑</kbd><span>jump</span></span><span class="control"><kbd>↓</kbd><span>duck</span></span></div><div class="actions-right"><button class="run-button" type="button">Let's run&nbsp; ↗</button></div></div>
+        <div class="actions"><div class="controls"><span class="control"><kbd>SPACE</kbd><span>jump</span></span><span class="control"><kbd>↑</kbd><span>jump</span></span><span class="control"><kbd>↓</kbd><span>duck</span></span></div><div class="actions-right"><p class="runtime-note" role="status" hidden></p><button class="run-button" type="button">Let's run&nbsp; ↗</button></div></div>
       </section>`;
     this.onKey = this.onKey.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
     this.onMessage = this.onMessage.bind(this);
     this.onColorSchemeChange = this.onColorSchemeChange.bind(this);
+    this.onVisibilityChange = this.onVisibilityChange.bind(this);
+    this.onResize = this.onResize.bind(this);
     this.bestResetArmed = false;
   }
 
@@ -29,15 +32,39 @@ class DinoGame extends HTMLElement {
 
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.audio = new AudioManager();
+    this.storageAvailable = canUseStorage();
     this.runner = new DinoRunner(this.canvas, (state) => this.update(state));
+    if (!this.runner.available) {
+      this.shadowRoot.querySelector(".frame").hidden = true;
+      window.parent.postMessage(
+        {
+          type: "dino-dash:error",
+          message: "This browser could not create a 2D canvas for the game. Try a current browser with canvas support.",
+        },
+        "*",
+      );
+      return;
+    }
+    const runtimeNote = this.shadowRoot.querySelector(".runtime-note");
+    this.runtimeNote = runtimeNote;
+    this.audio.onUnavailable = () => this.showAudioWarning();
+    if (!this.storageAvailable) {
+      runtimeNote.textContent = "High scores may not be saved in this browser.";
+      runtimeNote.hidden = false;
+    }
+    if (!this.audio.available) {
+      this.showAudioWarning();
+    }
     window.addEventListener("message", this.onMessage);
-    this.colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
-    this.colorScheme.addEventListener("change", this.onColorSchemeChange);
+    this.colorScheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+    this.prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: false };
+    this.colorScheme?.addEventListener("change", this.onColorSchemeChange);
     this.shadowRoot
       .querySelector(".run-button")
       .addEventListener("click", () => {
         this.audio.unlock();
-        this.runner.start();
+        if (this.runner.mode === "paused") this.runner.resume();
+        else this.runner.start();
       });
     this.shadowRoot.querySelector(".best").addEventListener("click", () => {
       this.handleBestScoreClick();
@@ -51,17 +78,25 @@ class DinoGame extends HTMLElement {
     this.canvas.addEventListener("pointerdown", () => this.handleJump());
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKeyUp);
-    this.resizeObserver = new ResizeObserver(() => this.runner.resize());
-    this.resizeObserver.observe(this.canvas.parentElement);
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
+    if ("ResizeObserver" in window) {
+      this.resizeObserver = new ResizeObserver(this.onResize);
+      this.resizeObserver.observe(this.canvas.parentElement);
+    } else {
+      window.addEventListener("resize", this.onResize);
+    }
     this.runner.resize();
     this.runner.draw();
+    window.parent.postMessage({ type: "dino-dash:ready" }, "*");
   }
 
   disconnectedCallback() {
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKeyUp);
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("message", this.onMessage);
     this.colorScheme?.removeEventListener("change", this.onColorSchemeChange);
+    window.removeEventListener("resize", this.onResize);
     this.resizeObserver?.disconnect();
     clearTimeout(this.milestoneTimer);
     clearTimeout(this.celebrationTimer);
@@ -74,6 +109,23 @@ class DinoGame extends HTMLElement {
 
   onColorSchemeChange() {
     this.runner?.draw();
+  }
+
+  onResize() {
+    this.runner?.resize();
+  }
+
+  onVisibilityChange() {
+    if (document.hidden) this.runner?.pause();
+  }
+
+  showAudioWarning() {
+    if (!this.runtimeNote) return;
+    const storageWarning = this.storageAvailable
+      ? ""
+      : "High scores may not be saved. ";
+    this.runtimeNote.textContent = `${storageWarning}Some sounds may be unavailable; you can still play.`;
+    this.runtimeNote.hidden = false;
   }
 
   onMessage(event) {
@@ -97,10 +149,19 @@ class DinoGame extends HTMLElement {
   onKey(event) {
     if (!["Space", "ArrowUp", "ArrowDown", "KeyW", "KeyR"].includes(event.code))
       return;
+    if (event.repeat && event.code !== "ArrowDown") return;
     if (event.code === "KeyR") {
       event.preventDefault();
       this.audio.unlock();
       this.runner.restart();
+      return;
+    }
+    if (this.runner.mode === "paused") {
+      if (event.code !== "ArrowDown") {
+        event.preventDefault();
+        this.audio.unlock();
+        this.runner.resume();
+      }
       return;
     }
     event.preventDefault();
@@ -114,7 +175,7 @@ class DinoGame extends HTMLElement {
   }
 
   onKeyUp(event) {
-    if (event.code === "ArrowDown") this.runner.duck(false);
+    if (event.code === "ArrowDown") this.runner?.duck(false);
   }
 
   update(state) {
@@ -135,7 +196,13 @@ class DinoGame extends HTMLElement {
     }
     if (state.mode === "running" && this.lastMode !== "running")
       this.audio.startMusic();
-    if (state.mode !== "running" && this.lastMode === "running")
+    if (state.mode === "paused" && this.lastMode === "running")
+      this.audio.pauseMusic();
+    if (
+      state.mode !== "running" &&
+      state.mode !== "paused" &&
+      this.lastMode === "running"
+    )
       this.audio.stopMusic();
     if (
       state.mode === "running" &&
@@ -177,6 +244,8 @@ class DinoGame extends HTMLElement {
     this.shadowRoot.querySelector(".status-text").textContent =
       state.mode === "running"
         ? "OUT THERE RUNNING"
+        : state.mode === "paused"
+          ? "RUN PAUSED"
         : state.mode === "over"
           ? "A LITTLE OUT OF BREATH"
           : "READY WHEN YOU ARE";
@@ -189,25 +258,33 @@ class DinoGame extends HTMLElement {
     } else {
       overlay.classList.remove("hidden");
       overlay.querySelector("h2").textContent =
-        state.mode === "over"
-          ? "Well, that was a good run."
-          : "Ready, little dino?";
+        state.mode === "paused"
+          ? "Run paused. Catch your breath."
+          : state.mode === "over"
+            ? "Well, that was a good run."
+            : "Ready, little dino?";
       overlay.querySelector("p:not(.start-hint)").textContent =
-        state.mode === "over"
-          ? `You made it ${String(state.score).padStart(5, "0")} points. Fancy another go?`
-          : "There's a whole horizon out there.";
+        state.mode === "paused"
+          ? "Your run will pick up right where you left it."
+          : state.mode === "over"
+            ? `You made it ${String(state.score).padStart(5, "0")} points. Fancy another go?`
+            : "There's a whole horizon out there.";
       overlay.querySelector(".start-hint").textContent =
-        state.mode === "over"
-          ? "PRESS SPACE OR TAP TO TRY AGAIN"
-          : "PRESS SPACE OR TAP TO START";
+        state.mode === "paused"
+          ? "PRESS SPACE OR SELECT RESUME"
+          : state.mode === "over"
+            ? "PRESS SPACE OR TAP TO TRY AGAIN"
+            : "PRESS SPACE OR TAP TO START";
     }
     const button = this.shadowRoot.querySelector(".run-button");
     button.textContent =
-      state.mode === "over"
-        ? "Run it back  ↗"
-        : state.mode === "running"
-          ? "You're on a roll"
-          : "Let's run  ↗";
+      state.mode === "paused"
+        ? "Resume run  ↗"
+        : state.mode === "over"
+          ? "Run it back  ↗"
+          : state.mode === "running"
+            ? "You're on a roll"
+            : "Let's run  ↗";
     button.disabled = state.mode === "running";
   }
 
@@ -219,7 +296,7 @@ class DinoGame extends HTMLElement {
     banner.classList.remove("show");
     void banner.offsetWidth;
     banner.classList.add("show");
-    this.launchFireworks();
+    if (!this.prefersReducedMotion.matches) this.launchFireworks();
     clearTimeout(this.celebrationTimer);
     this.celebrationTimer = window.setTimeout(() => {
       banner.classList.remove("show");

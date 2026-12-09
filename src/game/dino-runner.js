@@ -1,3 +1,5 @@
+import { readStorage, removeStorage, writeStorage } from "./storage.js";
+
 const PALETTES = {
   light: {
     ink: "#354332", green: "#678356", accent: "#7f9b6d", ground: "#cbd1c3",
@@ -53,15 +55,20 @@ const DIFFICULTY = {
 export class DinoRunner {
   constructor(canvas, onState) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+    try {
+      this.ctx = canvas?.getContext("2d") ?? null;
+    } catch {
+      this.ctx = null;
+    }
+    this.available = Boolean(this.ctx);
     this.onState = onState;
     this.mode = "ready";
     this.score = 0;
     this.newHighScore = false;
     this.lastMilestone = 0;
     this.lastReportedScore = 0;
-    this.best = Number(localStorage.getItem("dino-dash-best") || 0);
-    this.difficulty = localStorage.getItem("dino-dash-level") || "medium";
+    this.best = Math.max(0, Number(readStorage("dino-dash-best")) || 0);
+    this.difficulty = readStorage("dino-dash-level") || "medium";
     if (!DIFFICULTY[this.difficulty]) this.difficulty = "medium";
     this.speed = DIFFICULTY[this.difficulty].startSpeed;
     this.distance = 0;
@@ -84,6 +91,7 @@ export class DinoRunner {
     this.emit();
   }
   resize() {
+    if (!this.ctx) return;
     const rect = this.canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -119,18 +127,19 @@ export class DinoRunner {
     if (this.mode === "running" || !DIFFICULTY[level]) return false;
     this.difficulty = level;
     this.speed = DIFFICULTY[level].startSpeed;
-    localStorage.setItem("dino-dash-level", level);
+    writeStorage("dino-dash-level", level);
     this.emit();
     this.draw();
     return true;
   }
   resetBest() {
     this.best = 0;
-    localStorage.removeItem("dino-dash-best");
+    removeStorage("dino-dash-best");
     this.emit();
   }
   start() {
-    if (this.mode === "running") return;
+    if (!this.available || this.mode === "running" || this.mode === "paused")
+      return;
     if (this.mode === "over") this.reset();
     this.speed = DIFFICULTY[this.difficulty].startSpeed;
     this.mode = "running";
@@ -139,8 +148,24 @@ export class DinoRunner {
     this.raf = requestAnimationFrame(this.boundFrame);
   }
   restart() {
+    if (!this.available) return;
     this.reset();
     this.start();
+  }
+  pause() {
+    if (this.mode !== "running") return false;
+    this.mode = "paused";
+    cancelAnimationFrame(this.raf);
+    this.emit();
+    return true;
+  }
+  resume() {
+    if (this.mode !== "paused" || !this.available) return false;
+    this.mode = "running";
+    this.last = 0;
+    this.emit();
+    this.raf = requestAnimationFrame(this.boundFrame);
+    return true;
   }
   reset() {
     cancelAnimationFrame(this.raf);
@@ -201,33 +226,14 @@ export class DinoRunner {
       if (milestone > 0 && milestone % 400 === 0)
         this.dust(d.x + 20, this.groundY - 4, 10);
     }
-    d.frame += dt;
-    d.vy += 0.62 * dt;
-    d.y += d.vy * dt;
-    if (d.y >= this.groundY - 40) {
-      d.y = this.groundY - 40;
-      d.vy = 0;
-      d.grounded = true;
-    }
+    this.updateDino(dt);
     if (!this.obstacles.length || this.distance >= this.nextObstacleAt)
       this.spawn();
     for (const o of this.obstacles) {
       o.x -= this.speed * dt;
       if (o.type === "bird") o.wing += 0.2 * dt;
       const duck = d.ducking && d.grounded;
-      const box = {
-        x: d.x + 8,
-        y: d.y + (duck ? 19 : 7),
-        w: duck ? 46 : 27,
-        h: duck ? 18 : 32,
-      };
-      const ob = { x: o.x + 3, y: o.y + 3, w: o.w - 6, h: o.h - 5 };
-      if (
-        box.x < ob.x + ob.w &&
-        box.x + box.w > ob.x &&
-        box.y < ob.y + ob.h &&
-        box.y + box.h > ob.y
-      ) {
+      if (this.collidesWith(o, duck)) {
         this.end();
         return;
       }
@@ -247,6 +253,23 @@ export class DinoRunner {
     if (this.score !== this.lastReportedScore) {
       this.lastReportedScore = this.score;
       this.emit();
+    }
+  }
+  collidesWith(obstacle, duck = this.dino.ducking && this.dino.grounded) {
+    return rectanglesOverlap(
+      getDinoHitbox(this.dino, duck),
+      getObstacleHitbox(obstacle),
+    );
+  }
+  updateDino(dt) {
+    const d = this.dino;
+    d.frame += dt;
+    d.vy += 0.62 * dt;
+    d.y += d.vy * dt;
+    if (d.y >= this.groundY - 40) {
+      d.y = this.groundY - 40;
+      d.vy = 0;
+      d.grounded = true;
     }
   }
   spawn() {
@@ -294,7 +317,7 @@ export class DinoRunner {
     this.mode = "over";
     this.newHighScore = this.score > this.best;
     this.best = Math.max(this.best, this.score);
-    localStorage.setItem("dino-dash-best", String(this.best));
+    writeStorage("dino-dash-best", String(this.best));
     this.dust(this.dino.x + 18, this.groundY - 3, 10);
     cancelAnimationFrame(this.raf);
     this.emit();
@@ -306,7 +329,7 @@ export class DinoRunner {
       w = this.width,
       h = this.height,
       g = this.groundY;
-    this.palette = window.matchMedia("(prefers-color-scheme: dark)").matches
+    this.palette = globalThis.matchMedia?.("(prefers-color-scheme: dark)")?.matches
       ? PALETTES.dark
       : PALETTES.light;
     c.clearRect(0, 0, w, h);
@@ -421,4 +444,31 @@ export class DinoRunner {
   destroy() {
     cancelAnimationFrame(this.raf);
   }
+}
+
+export function getDinoHitbox(dino, duck = false) {
+  return {
+    x: dino.x + 8,
+    y: dino.y + (duck ? 19 : 7),
+    w: duck ? 46 : 27,
+    h: duck ? 18 : 32,
+  };
+}
+
+export function getObstacleHitbox(obstacle) {
+  return {
+    x: obstacle.x + 3,
+    y: obstacle.y + 3,
+    w: obstacle.w - 6,
+    h: obstacle.h - 5,
+  };
+}
+
+export function rectanglesOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
 }
