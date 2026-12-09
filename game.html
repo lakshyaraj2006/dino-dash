@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171b16" media="(prefers-color-scheme: dark)" />
+    <title>Dino Dash game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="src/styles.css" />
+  </head>
+  <body class="game-page">
+    <main class="access-error" id="access-error" hidden>
+      <section class="error-card" aria-labelledby="error-title">
+        <span class="error-kicker">DIFFICULTY REQUIRED</span>
+        <div class="error-mark" aria-hidden="true">!</div>
+        <h1 id="error-title">Hold on, little dino.</h1>
+        <p>No difficulty level was selected. Head back to the start screen, choose your pace, and then the game can begin.</p>
+        <a class="error-link" href="index.html">Choose a difficulty <span aria-hidden="true">↗</span></a>
+      </section>
+    </main>
+    <dino-game></dino-game>
+    <script type="module">
+      if (window.parent === window) {
+        document.querySelector("#access-error").hidden = false;
+        document.querySelector("dino-game").hidden = true;
+        throw new Error("No difficulty level was selected. Open index.html and choose Easy, Medium, or Hard before playing.");
+      }
+      await import("./src/main.js");
+    </script>
+  </body>
+</html>
