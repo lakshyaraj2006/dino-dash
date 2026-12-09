@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="src/styles.css" />
   </head>
   <body>
+    <!-- Main launch page shell: branding, level chooser, game mount, and footer. -->
     <main class="page-shell">
       <header class="topbar">
         <div class="brand"><button class="brand-mark" id="easter-egg-trigger" type="button" aria-label="Dino Dash mark. Activate five times quickly for credits.">d.</button><a class="brand-name" href="index.html">DINO DASH</a></div>
@@ -20,23 +21,28 @@
         <a class="sound-toggle" href="https://en.wikipedia.org/wiki/Tyrannosaurus" target="_blank" rel="noreferrer">MEET YOUR RUNNER <span aria-hidden="true">↗</span></a>
       </header>
 
+      <!-- Short introduction above the difficulty chooser. -->
       <section class="intro" aria-labelledby="page-title">
         <div class="eyebrow"><span>EST. 66 MILLION B.C.</span><span class="eyebrow-line"></span><span>STILL RUNNING</span></div>
         <h1 id="page-title">Outrun <span>extinction.</span></h1>
         <p class="subtitle">One tiny dino. One very long day. How far can you make it?</p>
       </section>
 
+      <!-- Initial screen: choose one difficulty before creating the game iframe. -->
       <section class="launch-panel" id="launch-screen" aria-labelledby="level-heading">
         <div class="launch-heading"><span class="launch-kicker">FIRST THINGS FIRST</span><h2 id="level-heading">Pick your pace.</h2><p>Choose a difficulty before you hit the open desert.</p></div>
         <div class="level-cards" role="radiogroup" aria-label="Choose a difficulty level">
-          <button class="level-card" type="button" role="radio" data-level="easy" aria-checked="false"><span class="level-name">Easy</span><span class="level-description">A gentler jog with room to breathe.</span><span class="level-tag">SUNNY STROLL</span></button>
-          <button class="level-card selected" type="button" role="radio" data-level="medium" aria-checked="true"><span class="level-name">Medium</span><span class="level-description">A little speed. A few more surprises.</span><span class="level-tag">THE CLASSIC RUN</span></button>
-          <button class="level-card" type="button" role="radio" data-level="hard" aria-checked="false"><span class="level-name">Hard</span><span class="level-description">Fast feet, sharp reflexes. Good luck.</span><span class="level-tag">METEOR MODE</span></button>
+          <button class="level-card" type="button" role="radio" data-level="easy" aria-checked="false"><span class="level-name">Easy</span><span class="best-badge" data-best-badge hidden>✦ PERSONAL BEST <b>00000</b></span><span class="level-description">A gentler jog with room to breathe.</span><span class="level-tag">SUNNY STROLL</span></button>
+          <button class="level-card selected" type="button" role="radio" data-level="medium" aria-checked="true"><span class="level-name">Medium</span><span class="best-badge" data-best-badge hidden>✦ PERSONAL BEST <b>00000</b></span><span class="level-description">A little speed. A few more surprises.</span><span class="level-tag">THE CLASSIC RUN</span></button>
+          <button class="level-card" type="button" role="radio" data-level="hard" aria-checked="false"><span class="level-name">Hard</span><span class="best-badge" data-best-badge hidden>✦ PERSONAL BEST <b>00000</b></span><span class="level-description">Fast feet, sharp reflexes. Good luck.</span><span class="level-tag">METEOR MODE</span></button>
         </div>
+        <p class="average-score" id="average-score" aria-live="polite">AVERAGE BEST <strong>00000</strong><span>across all difficulties</span></p>
         <button class="start-game" id="start-game" type="button">Start running <span aria-hidden="true">↗</span></button>
       </section>
 
+      <!-- The iframe is created by launch.js only after the player starts. -->
       <section class="game-screen" id="game-screen" aria-label="Dino Dash game" hidden>
+        <button class="exit-game" id="exit-game" type="button">Exit game <span aria-hidden="true">↩</span></button>
         <div class="game-loading" id="game-loading" role="status" aria-live="polite">
           <span class="loading-spinner" aria-hidden="true"></span>
           <span class="loading-message">Loading your game…</span>
@@ -48,6 +54,7 @@
         <div class="footer-controls"><span>MADE FOR THE LONG RUN</span><span class="footer-separator">·</span><a href="https://www.youtube.com/watch?v=-tJ23mRbmps" target="_blank" rel="noreferrer">MUSIC: POWERUP! — JEREMY BLAKE</a></div>
       </footer>
     </main>
+    <!-- Hidden credits easter egg, opened after the logo is tapped repeatedly. -->
     <dialog class="credits-dialog" id="credits-dialog" aria-labelledby="credits-title">
       <div class="credits-card">
         <button class="credits-close" type="button">Back to the dig <span aria-hidden="true">↩</span></button>

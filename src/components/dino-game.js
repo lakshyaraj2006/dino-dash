@@ -1,8 +1,10 @@
 import { DinoRunner } from "../game/dino-runner.js";
 import { AudioManager } from "../game/audio-manager.js";
-import { canUseStorage } from "../game/storage.js";
+import { canUseStorage, removeStorage } from "../game/storage.js";
 
+/** Bridges browser events and iframe messages to the runner and its UI. */
 class DinoGame extends HTMLElement {
+  /** Build the component's isolated game interface and bind stable handlers. */
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -23,6 +25,7 @@ class DinoGame extends HTMLElement {
     this.bestResetArmed = false;
   }
 
+  /** Create game services and register page, keyboard, and pointer listeners. */
   connectedCallback() {
     if (window.parent === window) {
       throw new Error(
@@ -90,6 +93,7 @@ class DinoGame extends HTMLElement {
     window.parent.postMessage({ type: "dino-dash:ready" }, "*");
   }
 
+  /** Remove listeners and stop animations/audio when the element is detached. */
   disconnectedCallback() {
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKeyUp);
@@ -115,10 +119,12 @@ class DinoGame extends HTMLElement {
     this.runner?.resize();
   }
 
+  /** Pause the simulation when its document is backgrounded. */
   onVisibilityChange() {
     if (document.hidden) this.runner?.pause();
   }
 
+  /** Surface a compact notice if audio or browser storage is unavailable. */
   showAudioWarning() {
     if (!this.runtimeNote) return;
     const storageWarning = this.storageAvailable
@@ -128,10 +134,17 @@ class DinoGame extends HTMLElement {
     this.runtimeNote.hidden = false;
   }
 
+  /** Accept only configuration messages from the embedding parent.
+   * @param {MessageEvent} event
+   */
   onMessage(event) {
     const { type, difficulty, start } = event.data || {};
-    if (event.source !== window.parent || type !== "dino-dash:set-difficulty")
+    if (event.source !== window.parent) return;
+    if (type === "dino-dash:clear-difficulty") {
+      removeStorage("dino-dash-level");
       return;
+    }
+    if (type !== "dino-dash:set-difficulty") return;
     if (["easy", "medium", "hard"].includes(difficulty)) {
       this.runner.setDifficulty(difficulty);
     }
@@ -141,11 +154,15 @@ class DinoGame extends HTMLElement {
     }
   }
 
+  /** Unlock audio and jump, playing the cue only when a jump succeeds. */
   handleJump() {
     this.audio.unlock();
     if (this.runner.jump()) this.audio.play("jump");
   }
 
+  /** Handle game controls while ignoring unrelated or repeated key presses.
+   * @param {KeyboardEvent} event
+   */
   onKey(event) {
     if (!["Space", "ArrowUp", "ArrowDown", "KeyW", "KeyR"].includes(event.code))
       return;
@@ -178,6 +195,9 @@ class DinoGame extends HTMLElement {
     if (event.code === "ArrowDown") this.runner?.duck(false);
   }
 
+  /** Render score/status changes and trigger milestone or record feedback.
+   * @param {{mode:string, score:number, best:number, difficulty:string, milestone:number, newHighScore:boolean}} state
+   */
   update(state) {
     if (state.mode === "ready") {
       this.lastChime = 0;

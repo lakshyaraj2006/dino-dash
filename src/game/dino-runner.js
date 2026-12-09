@@ -1,4 +1,5 @@
-import { readStorage, removeStorage, writeStorage } from "./storage.js";
+import { readStorage, writeStorage } from "./storage.js";
+import { loadBestScores, saveBestScores } from "./best-scores.js";
 
 const PALETTES = {
   light: {
@@ -19,6 +20,7 @@ const DIFFICULTY = {
     gapRange: 300,
     birdScore: 260,
     birdChance: 0.2,
+    groundBirdChance: 0.2,
     cactusMin: 23,
     cactusRange: 24,
     flightMin: 82,
@@ -32,6 +34,7 @@ const DIFFICULTY = {
     gapRange: 280,
     birdScore: 180,
     birdChance: 0.3,
+    groundBirdChance: 0.25,
     cactusMin: 25,
     cactusRange: 29,
     flightMin: 66,
@@ -45,6 +48,7 @@ const DIFFICULTY = {
     gapRange: 210,
     birdScore: 100,
     birdChance: 0.4,
+    groundBirdChance: 0.3,
     cactusMin: 29,
     cactusRange: 32,
     flightMin: 58,
@@ -52,7 +56,15 @@ const DIFFICULTY = {
   },
 };
 
+/** @typedef {"easy"|"medium"|"hard"} Difficulty */
+/** @typedef {"ready"|"running"|"paused"|"over"} GameMode */
+/** @typedef {{x:number, y:number, w:number, h:number}} Rectangle */
+/** @typedef {{type:"cactus"|"bird", x:number, y:number, w:number, h:number, wing?:number, grounded?:boolean}} Obstacle */
+/** @typedef {{mode:GameMode, score:number, best:number, bestScores:{easy:number,medium:number,hard:number,avg:number}, difficulty:Difficulty, milestone:number, newHighScore:boolean}} RunnerState */
+
+/** Canvas-based runner simulation and renderer. */
 export class DinoRunner {
+  /** @param {HTMLCanvasElement} canvas @param {(state:RunnerState)=>void} onState */
   constructor(canvas, onState) {
     this.canvas = canvas;
     try {
@@ -67,9 +79,10 @@ export class DinoRunner {
     this.newHighScore = false;
     this.lastMilestone = 0;
     this.lastReportedScore = 0;
-    this.best = Math.max(0, Number(readStorage("dino-dash-best")) || 0);
     this.difficulty = readStorage("dino-dash-level") || "medium";
     if (!DIFFICULTY[this.difficulty]) this.difficulty = "medium";
+    this.bestScores = loadBestScores();
+    this.best = this.bestScores[this.difficulty];
     this.speed = DIFFICULTY[this.difficulty].startSpeed;
     this.distance = 0;
     this.nextObstacleAt = 0;
@@ -90,6 +103,7 @@ export class DinoRunner {
     this.seedClouds();
     this.emit();
   }
+  /** Resize the backing canvas for its CSS size and current pixel density. */
   resize() {
     if (!this.ctx) return;
     const rect = this.canvas.getBoundingClientRect();
@@ -113,28 +127,37 @@ export class DinoRunner {
       s: 0.7 + (i % 2) * 0.25,
     }));
   }
+  /** Publish a fresh immutable snapshot for the component UI. */
   emit() {
     this.onState({
       mode: this.mode,
       score: this.score,
       best: this.best,
+      bestScores: { ...this.bestScores },
       difficulty: this.difficulty,
       milestone: this.lastMilestone,
       newHighScore: this.newHighScore,
     });
   }
+  /** Change settings only when the current run is not active.
+   * @param {Difficulty} level
+   * @returns {boolean} whether the difficulty changed
+   */
   setDifficulty(level) {
     if (this.mode === "running" || !DIFFICULTY[level]) return false;
     this.difficulty = level;
     this.speed = DIFFICULTY[level].startSpeed;
+    this.best = this.bestScores[level];
     writeStorage("dino-dash-level", level);
     this.emit();
     this.draw();
     return true;
   }
+  /** Clear this difficulty's record and recalculate the persisted average. */
   resetBest() {
+    this.bestScores[this.difficulty] = 0;
+    this.bestScores = saveBestScores(this.bestScores);
     this.best = 0;
-    removeStorage("dino-dash-best");
     this.emit();
   }
   start() {
@@ -203,6 +226,7 @@ export class DinoRunner {
   duck(on) {
     this.dino.ducking = on;
   }
+  /** Advance one animation frame using a capped time step. @param {number} t */
   frameLoop(t) {
     if (this.mode !== "running") return;
     const dt = Math.min((t - (this.last || t)) / 16.67, 2);
@@ -211,6 +235,7 @@ export class DinoRunner {
     this.draw();
     this.raf = requestAnimationFrame(this.boundFrame);
   }
+  /** Advance motion, obstacles, collisions, particles, and score. @param {number} dt */
   update(dt) {
     const settings = DIFFICULTY[this.difficulty];
     this.distance += this.speed * dt;
@@ -255,12 +280,18 @@ export class DinoRunner {
       this.emit();
     }
   }
+  /** Test the dinosaur hitbox against an obstacle's smaller collision box.
+   * @param {Obstacle} obstacle
+   * @param {boolean} [duck]
+   * @returns {boolean}
+   */
   collidesWith(obstacle, duck = this.dino.ducking && this.dino.grounded) {
     return rectanglesOverlap(
       getDinoHitbox(this.dino, duck),
       getObstacleHitbox(obstacle),
     );
   }
+  /** Apply gravity and clamp the dinosaur back onto the ground. @param {number} dt */
   updateDino(dt) {
     const d = this.dino;
     d.frame += dt;
@@ -272,20 +303,25 @@ export class DinoRunner {
       d.grounded = true;
     }
   }
+  /** Spawn one obstacle and choose its following gap in world distance. */
   spawn() {
     const settings = DIFFICULTY[this.difficulty];
     const bird =
       this.score > settings.birdScore && Math.random() < settings.birdChance;
     if (bird) {
+      // Mix perched birds with airborne birds so runs require varied jump timing.
+      const grounded = Math.random() < settings.groundBirdChance;
+      const h = grounded ? 19 : 19 + Math.random() * 6;
       const flightHeight =
         settings.flightMin + Math.random() * settings.flightRange;
       this.obstacles.push({
         type: "bird",
         x: this.width + 15,
-        y: this.groundY - flightHeight,
+        y: grounded ? this.groundY - h : this.groundY - flightHeight,
         w: 30 + Math.random() * 9,
-        h: 19 + Math.random() * 6,
+        h,
         wing: 0,
+        grounded,
       });
     } else {
       const h = settings.cactusMin + Math.random() * settings.cactusRange,
@@ -303,6 +339,9 @@ export class DinoRunner {
     this.nextObstacleAt =
       this.distance + settings.gapMin + Math.random() * settings.gapRange;
   }
+  /** Add short-lived particles used for jumps, crashes, and milestones.
+   * @param {number} x @param {number} y @param {number} n
+   */
   dust(x, y, n) {
     for (let i = 0; i < n; i++)
       this.particles.push({
@@ -313,16 +352,21 @@ export class DinoRunner {
         life: 15 + Math.random() * 12,
       });
   }
+  /** End the run, save a new record if needed, and notify the UI. */
   end() {
     this.mode = "over";
     this.newHighScore = this.score > this.best;
-    this.best = Math.max(this.best, this.score);
-    writeStorage("dino-dash-best", String(this.best));
+    if (this.newHighScore) {
+      this.best = this.score;
+      this.bestScores[this.difficulty] = this.best;
+      this.bestScores = saveBestScores(this.bestScores);
+    }
     this.dust(this.dino.x + 18, this.groundY - 3, 10);
     cancelAnimationFrame(this.raf);
     this.emit();
     this.draw();
   }
+  /** Paint the complete scene using the active system color scheme. */
   draw() {
     if (!this.ctx || !this.width) return;
     const c = this.ctx,
@@ -373,6 +417,7 @@ export class DinoRunner {
       else this.drawCactus(o);
     this.drawDino();
   }
+  /** Draw the runner pose, including the alternating run animation. */
   drawDino() {
     const c = this.ctx,
       d = this.dino,
@@ -406,6 +451,7 @@ export class DinoRunner {
     c.fillRect(x + 5, y + 41, 10, 3);
     c.fillRect(x + 23 + (step ? 3 : 0), y + 41, 10, 3);
   }
+  /** Draw the cactus from simple canvas shapes. @param {Obstacle} o */
   drawCactus(o) {
     const c = this.ctx,
       x = o.x,
@@ -421,6 +467,7 @@ export class DinoRunner {
     c.fillStyle = this.palette.accent;
     c.fillRect(x + w * 0.45, y + 3, 2, h - 5);
   }
+  /** Draw the bird with wings animated from its phase value. @param {Obstacle} o */
   drawBird(o) {
     const c = this.ctx,
       x = o.x,
@@ -438,14 +485,25 @@ export class DinoRunner {
       c.fillRect(x + 14, y + 15, 3, 6);
       c.fillRect(x + 17, y + 18, 8, 3);
     }
+    if (o.grounded) {
+      // Short legs meet the ground baseline of a perched bird.
+      c.fillRect(x + 15, y + 16, 2, 3);
+      c.fillRect(x + 21, y + 16, 2, 3);
+    }
     c.fillStyle = this.palette.sky;
     c.fillRect(x + 28, y + 7, 2, 2);
   }
+  /** Cancel the scheduled frame when the component is removed. */
   destroy() {
     cancelAnimationFrame(this.raf);
   }
 }
 
+/** Return the gameplay collision box for the normal or ducking pose.
+ * @param {{x:number,y:number}} dino
+ * @param {boolean} [duck]
+ * @returns {Rectangle}
+ */
 export function getDinoHitbox(dino, duck = false) {
   return {
     x: dino.x + 8,
@@ -455,6 +513,7 @@ export function getDinoHitbox(dino, duck = false) {
   };
 }
 
+/** Trim decorative pixels from an obstacle's collision box. @param {Obstacle} obstacle @returns {Rectangle} */
 export function getObstacleHitbox(obstacle) {
   return {
     x: obstacle.x + 3,
@@ -464,6 +523,7 @@ export function getObstacleHitbox(obstacle) {
   };
 }
 
+/** Axis-aligned rectangle intersection test. @param {Rectangle} a @param {Rectangle} b @returns {boolean} */
 export function rectanglesOverlap(a, b) {
   return (
     a.x < b.x + b.w &&

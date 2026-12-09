@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="src/styles.css" />
   </head>
   <body class="game-page">
+    <!-- Full-page fallback shown when game.html is opened outside the launcher. -->
     <main class="access-error" id="access-error" hidden>
       <section class="error-card" aria-labelledby="error-title">
         <span class="error-kicker">DIFFICULTY REQUIRED</span>
@@ -21,7 +22,9 @@
         <a class="error-link" href="index.html">Choose a difficulty <span aria-hidden="true">↗</span></a>
       </section>
     </main>
+    <!-- The custom element is initialized only after the iframe context is confirmed. -->
     <dino-game></dino-game>
+    <!-- Block direct play before loading the component, and show an accessible error. -->
     <script type="module">
       if (window.parent === window) {
         document.querySelector("#access-error").hidden = false;

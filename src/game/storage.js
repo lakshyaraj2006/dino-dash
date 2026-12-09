@@ -1,3 +1,4 @@
+/** Read a local-storage value, returning `null` when storage is unavailable. @param {string} key @returns {string|null} */
 export function readStorage(key) {
   try {
     return globalThis.localStorage?.getItem(key) ?? null;
@@ -6,6 +7,7 @@ export function readStorage(key) {
   }
 }
 
+/** Store a string value; return false when the browser blocks storage. @param {string} key @param {string} value @returns {boolean} */
 export function writeStorage(key, value) {
   try {
     globalThis.localStorage?.setItem(key, value);
@@ -15,6 +17,7 @@ export function writeStorage(key, value) {
   }
 }
 
+/** Remove a stored value without allowing storage errors to escape. @param {string} key @returns {boolean} */
 export function removeStorage(key) {
   try {
     globalThis.localStorage?.removeItem(key);
@@ -24,6 +27,7 @@ export function removeStorage(key) {
   }
 }
 
+/** Check storage access with a temporary key that is removed immediately. @returns {boolean} */
 export function canUseStorage() {
   try {
     const storage = globalThis.localStorage;

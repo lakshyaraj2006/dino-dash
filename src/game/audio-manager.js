@@ -1,11 +1,24 @@
+/**
+ * Owns game music, recorded celebration clips, and synthesized gameplay cues.
+ * @class
+ */
 export class AudioManager {
   constructor() {
     this.context = null;
     this.music = this.createAudio("../../assets/audios/music.mp3");
+    this.musicRequested = false;
     if (this.music) {
       this.music.loop = true;
+      this.music.setAttribute?.("loop", "");
       this.music.preload = "auto";
       this.music.volume = 1;
+      this.music.addEventListener("ended", () => {
+        // Keep playback continuous if a browser misses the native loop transition.
+        if (this.musicRequested) {
+          this.music.currentTime = 0;
+          this.playMedia(this.music);
+        }
+      });
     }
     this.effects = {
       wohoo: this.createAudio("../../assets/audios/wohoo.mp3"),
@@ -21,11 +34,16 @@ export class AudioManager {
     this.music?.addEventListener("error", () => this.reportUnavailable());
   }
 
+  /** Notify the UI that an audio resource or browser API could not be used. */
   reportUnavailable() {
     this.available = false;
     this.onUnavailable?.();
   }
 
+  /** Create an audio element relative to this module, if supported.
+   * @param {string} path
+   * @returns {HTMLAudioElement|null}
+   */
   createAudio(path) {
     try {
       if (typeof globalThis.Audio !== "function") return null;
@@ -35,6 +53,7 @@ export class AudioManager {
     }
   }
 
+  /** Resume Web Audio after a user gesture, as required by browsers. */
   unlock() {
     // Browsers require a user gesture before starting audio playback.
     const AudioContextClass =
@@ -55,10 +74,18 @@ export class AudioManager {
     }
   }
 
+  /** Start or resume the looping background track for an active run. */
   startMusic() {
-    if (this.music?.paused) this.playMedia(this.music);
+    this.musicRequested = true;
+    if (!this.music) return;
+    this.music.loop = true;
+    if (this.music.paused) this.playMedia(this.music);
   }
 
+  /** Play a recorded sound, optionally rewinding it first.
+   * @param {HTMLAudioElement} audio
+   * @param {boolean} [restart]
+   */
   playMedia(audio, restart = false) {
     try {
       if (restart) {
@@ -72,6 +99,7 @@ export class AudioManager {
   }
 
   pauseMusic() {
+    this.musicRequested = false;
     try {
       this.music?.pause();
     } catch {
@@ -80,6 +108,7 @@ export class AudioManager {
   }
 
   stopMusic() {
+    this.musicRequested = false;
     try {
       this.music?.pause();
       if (this.music) this.music.currentTime = 0;
@@ -88,6 +117,9 @@ export class AudioManager {
     }
   }
 
+  /** Play a recorded effect or synthesize a short gameplay cue.
+   * @param {"wohoo"|"fireworks"|"jump"|"duck"|"score"|"crash"} effect
+   */
   play(effect) {
     const recording = this.effects[effect];
     if (recording) {
@@ -136,6 +168,7 @@ export class AudioManager {
     }
   }
 
+  /** Stop media and release the Web Audio context when the game is removed. */
   destroy() {
     this.stopMusic();
     Object.values(this.effects).filter(Boolean).forEach((audio) => {

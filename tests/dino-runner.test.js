@@ -7,6 +7,7 @@ import {
   rectanglesOverlap,
 } from "../src/game/dino-runner.js";
 import { AudioManager } from "../src/game/audio-manager.js";
+import { loadBestScores } from "../src/game/best-scores.js";
 import { canUseStorage, readStorage, removeStorage, writeStorage } from "../src/game/storage.js";
 
 const savedGlobals = new Map();
@@ -14,6 +15,7 @@ for (const key of ["localStorage", "requestAnimationFrame", "cancelAnimationFram
   savedGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
 }
 
+/** Replace browser globals for deterministic Node-based game tests. */
 function setGlobal(name, value) {
   Object.defineProperty(globalThis, name, {
     configurable: true,
@@ -40,6 +42,7 @@ after(() => {
   }
 });
 
+/** Make a runner with a minimal canvas and fixed test dimensions. */
 function createRunner() {
   const runner = new DinoRunner({ getContext: () => ({}) }, () => {});
   runner.draw = () => {};
@@ -71,6 +74,13 @@ test("score is derived from distance", () => {
 
   assert.equal(runner.distance, 90);
   assert.equal(runner.score, 10);
+});
+
+test("best scores initialize as JSON with per-level records and average", () => {
+  assert.deepEqual(loadBestScores(), { easy: 0, medium: 0, hard: 0, avg: 0 });
+  assert.deepEqual(JSON.parse(readStorage("dino-dash-best")), {
+    easy: 0, medium: 0, hard: 0, avg: 0,
+  });
 });
 
 test("jump physics lift the dino and bring it back to the ground", () => {
@@ -130,11 +140,33 @@ test("a new best score is stored and can be reset", () => {
   runner.score = 125;
   runner.end();
   assert.equal(runner.best, 125);
-  assert.equal(readStorage("dino-dash-best"), "125");
+  assert.deepEqual(JSON.parse(readStorage("dino-dash-best")), {
+    easy: 0, medium: 125, hard: 0, avg: 42,
+  });
 
   runner.resetBest();
   assert.equal(runner.best, 0);
-  assert.equal(readStorage("dino-dash-best"), null);
+  assert.deepEqual(JSON.parse(readStorage("dino-dash-best")), {
+    easy: 0, medium: 0, hard: 0, avg: 0,
+  });
+});
+
+test("best scores are tracked and averaged independently by difficulty", () => {
+  const runner = createRunner();
+  for (const [level, score] of [["easy", 30], ["medium", 90], ["hard", 180]]) {
+    runner.setDifficulty(level);
+    runner.score = score;
+    runner.end();
+  }
+  assert.deepEqual(JSON.parse(readStorage("dino-dash-best")), {
+    easy: 30, medium: 90, hard: 180, avg: 100,
+  });
+  runner.setDifficulty("hard");
+  assert.equal(runner.best, 180);
+  runner.resetBest();
+  assert.deepEqual(JSON.parse(readStorage("dino-dash-best")), {
+    easy: 30, medium: 90, hard: 0, avg: 40,
+  });
 });
 
 test("a hidden-tab pause can be resumed without losing the run", () => {

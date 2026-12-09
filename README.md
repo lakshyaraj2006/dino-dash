@@ -2,6 +2,12 @@
 
 Dino Dash is a small Chrome Dino–inspired endless runner built with browser-native HTML, CSS, JavaScript modules, and a custom `<dino-game>` web component. Pick Easy, Medium, or Hard, then jump over cacti and duck beneath birds. The game supports system light and dark themes, sound, high scores, and a pause prompt when its tab is hidden.
 
+## Screenshots
+
+| Difficulty selection | Game screen |
+| --- | --- |
+| ![Dino Dash difficulty selection screen](screenshots/landing-page.png) | ![Dino Dash game screen, ready to run](screenshots/game-screen.png) |
+
 ## Run locally
 
 The game uses JavaScript modules and an iframe, so serve the project over HTTP instead of opening the HTML files with `file://`.
@@ -25,7 +31,7 @@ When a browser tab becomes hidden, the run pauses. Return to the page and choose
 ## Features
 
 - Three difficulty settings with independently varied obstacle gaps and gradually increasing speed.
-- High score persistence and a two-click reset.
+- Per-difficulty high score persistence, a rounded average, and a two-click reset.
 - Background music and recorded celebration effects, with synthesized movement cues.
 - System color scheme support and reduced-motion behavior for decorative effects.
 - An iframe readiness handshake with a loading indicator and a canvas-support error message.

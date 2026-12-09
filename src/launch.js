@@ -1,10 +1,14 @@
-import { readStorage, writeStorage } from "./game/storage.js";
+import { readStorage, removeStorage, writeStorage } from "./game/storage.js";
+import { loadBestScores } from "./game/best-scores.js";
 
+// The launch page owns the iframe lifecycle; the game receives settings by message.
 const levels = [...document.querySelectorAll(".level-card")];
+const averageScore = document.querySelector("#average-score strong");
 const launchScreen = document.querySelector("#launch-screen");
 const gameScreen = document.querySelector("#game-screen");
 const gameLoading = document.querySelector("#game-loading");
 const startButton = document.querySelector("#start-game");
+const exitButton = document.querySelector("#exit-game");
 const creditsDialog = document.querySelector("#credits-dialog");
 const easterEggTrigger = document.querySelector("#easter-egg-trigger");
 let gameFrame = null;
@@ -19,6 +23,9 @@ if (!levels.some((level) => level.dataset.level === selectedLevel)) {
   selectedLevel = "medium";
 }
 
+/** Save and reflect the selected level in the accessible radio-card group.
+ * @param {"easy"|"medium"|"hard"} level
+ */
 function selectLevel(level) {
   selectedLevel = level;
   writeStorage("dino-dash-level", level);
@@ -29,6 +36,21 @@ function selectLevel(level) {
   });
 }
 
+/** Reflect saved per-difficulty bests and their average on the chooser.
+ * @param {{easy:number, medium:number, hard:number, avg:number}} [scores]
+ */
+function updateBestScoreSummary(scores = loadBestScores()) {
+  for (const card of levels) {
+    const level = card.dataset.level;
+    const badge = card.querySelector("[data-best-badge]");
+    const score = scores[level] ?? 0;
+    badge.hidden = score <= 0;
+    badge.querySelector("b").textContent = String(score).padStart(5, "0");
+  }
+  averageScore.textContent = String(scores.avg).padStart(5, "0");
+}
+
+/** Create the game only after the user chooses to enter the play screen. */
 function createGameFrame() {
   if (gameFrame) return;
   gameFrame = document.createElement("iframe");
@@ -44,6 +66,9 @@ function createGameFrame() {
   gameFrame.src = "game.html";
 }
 
+/** Send settings to the iframe once its game component announces readiness.
+ * @param {boolean} [start]
+ */
 function sendDifficulty(start = false) {
   if (!gameFrameReady || !gameFrame?.contentWindow) {
     startWhenReady ||= start;
@@ -74,6 +99,14 @@ window.addEventListener("message", (event) => {
   }
 });
 
+// High scores are written inside the same-origin iframe; refresh the chooser when they change.
+window.addEventListener("storage", (event) => {
+  if (event.key === "dino-dash-best") updateBestScoreSummary();
+});
+
+/** Replace the loading indicator with a readable iframe failure message.
+ * @param {string} message
+ */
 function showFrameError(message) {
   clearTimeout(frameLoadTimer);
   gameLoading.querySelector(".loading-spinner").hidden = true;
@@ -81,6 +114,9 @@ function showFrameError(message) {
   gameLoading.classList.add("has-error");
 }
 
+/** Swap the chooser for the lazily created game screen.
+ * @param {boolean} [startImmediately]
+ */
 function showGame(startImmediately = false) {
   launchScreen.hidden = true;
   gameScreen.hidden = false;
@@ -89,10 +125,31 @@ function showGame(startImmediately = false) {
   gameFrame.focus({ preventScroll: true });
 }
 
+/** Tell the child to clear its level, destroy it, and return to the chooser. */
+function exitGame() {
+  if (gameFrame?.contentWindow) {
+    const targetOrigin = location.origin === "null" ? "*" : location.origin;
+    gameFrame.contentWindow.postMessage({ type: "dino-dash:clear-difficulty" }, targetOrigin);
+  }
+  clearTimeout(frameLoadTimer);
+  gameFrame?.remove();
+  gameFrame = null;
+  gameFrameReady = false;
+  startWhenReady = false;
+  gameLoading.hidden = false;
+  gameLoading.classList.remove("has-error");
+  gameLoading.querySelector(".loading-spinner").hidden = false;
+  gameLoading.querySelector(".loading-message").textContent = "Loading your game…";
+  gameScreen.hidden = true;
+  launchScreen.hidden = false;
+  removeStorage("dino-dash-level");
+}
+
 levels.forEach((button) =>
   button.addEventListener("click", () => selectLevel(button.dataset.level)),
 );
 startButton.addEventListener("click", () => showGame());
+exitButton.addEventListener("click", exitGame);
 easterEggTrigger.addEventListener("click", () => {
   logoTapCount += 1;
   clearTimeout(logoTapTimer);
@@ -124,4 +181,5 @@ window.addEventListener("keydown", (event) => {
 });
 
 selectLevel(selectedLevel);
+updateBestScoreSummary();
 
