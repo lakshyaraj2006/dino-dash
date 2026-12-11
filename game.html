@@ -26,6 +26,14 @@
     <dino-game></dino-game>
     <!-- Block direct play before loading the component, and show an accessible error. -->
     <script type="module">
+      try {
+        const theme = localStorage.getItem("dino-dash-theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.setAttribute("data-theme", theme);
+        }
+      } catch {
+        // Ignore storage errors inside restricted contexts.
+      }
       if (window.parent === window) {
         document.querySelector("#access-error").hidden = false;
         document.querySelector("dino-game").hidden = true;

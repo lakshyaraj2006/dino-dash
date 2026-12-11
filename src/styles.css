@@ -92,12 +92,41 @@ body {
 
 .top-note,
 .sound-toggle,
+.theme-toggle,
 .eyebrow,
 .footer-controls {
   font:
     10px "DM Mono",
     monospace;
   letter-spacing: 0.13em;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.theme-toggle {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.theme-toggle:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.theme-toggle:focus-visible {
+  outline: 3px solid #b2c9a5;
+  outline-offset: 2px;
 }
 
 .top-note {
@@ -722,6 +751,15 @@ dino-game {
     font-size: 10px;
   }
 
+  .topbar-actions {
+    gap: 8px;
+  }
+
+  .theme-toggle {
+    padding: 5px 8px;
+    font-size: 8px;
+  }
+
   .sound-toggle {
     font-size: 8px;
     letter-spacing: 0.06em;
@@ -802,11 +840,11 @@ dino-game {
   }
 }
 
-/* Match the operating system theme without changing component markup. */
+/* Match the operating system theme or explicit user selection. */
 
 @media (prefers-color-scheme: dark) {
 
-  :root {
+  :root:not([data-theme="light"]) {
     --ink: #e5eadf;
     --muted: #a0a99a;
     --green: #9fbd8d;
@@ -821,44 +859,98 @@ dino-game {
     --soft-icon: #34412f;
   }
 
-  .brand-mark {
+  :root:not([data-theme="light"]) .brand-mark {
     background: #73965e;
   }
 
-  .credits-kicker,
-  .credit-ticket h3 {
+  :root:not([data-theme="light"]) .credits-kicker,
+  :root:not([data-theme="light"]) .credit-ticket h3 {
     color: #e2bd82;
   }
 
-  .live-dot {
+  :root:not([data-theme="light"]) .live-dot {
     background: #9fbd8d;
     box-shadow: 0 0 0 3px #293426;
   }
 
-  .footer-controls {
+  :root:not([data-theme="light"]) .footer-controls {
     color: #9da795;
   }
 
-  .launch-panel {
+  :root:not([data-theme="light"]) .launch-panel {
     box-shadow: 0 12px 35px #0005;
   }
 
-  .level-card.selected {
+  :root:not([data-theme="light"]) .level-card.selected {
     border-color: #9fbd8d;
     box-shadow: inset 0 0 0 1px #9fbd8d;
   }
 
-  .start-game {
+  :root:not([data-theme="light"]) .start-game {
     background: #678d56;
   }
 
-  .start-game:hover {
+  :root:not([data-theme="light"]) .start-game:hover {
     background: #789f65;
   }
 
-  .game-screen iframe {
+  :root:not([data-theme="light"]) .game-screen iframe {
     background: var(--paper);
   }
+}
+
+:root[data-theme="dark"] {
+  --ink: #e5eadf;
+  --muted: #a0a99a;
+  --green: #9fbd8d;
+  --paper: #171b16;
+  --line: #343b31;
+  --panel: #20261e;
+  --card: #252c23;
+  --card-border: #3c4638;
+  --card-hover: #2b3428;
+  --selected-card: #303c2c;
+  --secondary: #bdc6b6;
+  --soft-icon: #34412f;
+}
+
+:root[data-theme="dark"] .brand-mark {
+  background: #73965e;
+}
+
+:root[data-theme="dark"] .credits-kicker,
+:root[data-theme="dark"] .credit-ticket h3 {
+  color: #e2bd82;
+}
+
+:root[data-theme="dark"] .live-dot {
+  background: #9fbd8d;
+  box-shadow: 0 0 0 3px #293426;
+}
+
+:root[data-theme="dark"] .footer-controls {
+  color: #9da795;
+}
+
+:root[data-theme="dark"] .launch-panel {
+  box-shadow: 0 12px 35px #0005;
+}
+
+:root[data-theme="dark"] .level-card.selected {
+  border-color: #9fbd8d;
+  box-shadow: inset 0 0 0 1px #9fbd8d;
+}
+
+:root[data-theme="dark"] .start-game {
+  background: #678d56;
+}
+
+:root[data-theme="dark"] .start-game:hover {
+  background: #789f65;
+}
+
+:root[data-theme="dark"] .game-screen iframe {
+  background: var(--paper);
 }
 
 /* Keep essential feedback readable while removing decorative movement. */

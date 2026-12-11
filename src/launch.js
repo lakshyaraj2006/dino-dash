@@ -9,8 +9,11 @@ const gameScreen = document.querySelector("#game-screen");
 const gameLoading = document.querySelector("#game-loading");
 const startButton = document.querySelector("#start-game");
 const exitButton = document.querySelector("#exit-game");
+const themeToggle = document.querySelector("#theme-toggle");
 const creditsDialog = document.querySelector("#credits-dialog");
 const easterEggTrigger = document.querySelector("#easter-egg-trigger");
+
+const THEMES = ["auto", "light", "dark"];
 let gameFrame = null;
 let gameFrameReady = false;
 let startWhenReady = false;
@@ -18,9 +21,38 @@ let frameLoadTimer = 0;
 let logoTapCount = 0;
 let logoTapTimer = 0;
 let selectedLevel = readStorage("dino-dash-level") || "medium";
+let selectedTheme = readStorage("dino-dash-theme") || "auto";
 
 if (!levels.some((level) => level.dataset.level === selectedLevel)) {
   selectedLevel = "medium";
+}
+if (!THEMES.includes(selectedTheme)) {
+  selectedTheme = "auto";
+}
+
+/** Apply and persist the selected theme ("auto" | "light" | "dark"), syncing any open iframe.
+ * @param {"auto"|"light"|"dark"} theme
+ */
+function applyTheme(theme) {
+  selectedTheme = THEMES.includes(theme) ? theme : "auto";
+  writeStorage("dino-dash-theme", selectedTheme);
+  if (selectedTheme === "auto") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", selectedTheme);
+  }
+  if (themeToggle) {
+    const label = selectedTheme.toUpperCase();
+    themeToggle.textContent = `THEME: ${label}`;
+    themeToggle.setAttribute("aria-label", `Theme: ${selectedTheme}. Click to switch.`);
+  }
+  if (gameFrameReady && gameFrame?.contentWindow) {
+    const targetOrigin = location.origin === "null" ? "*" : location.origin;
+    gameFrame.contentWindow.postMessage(
+      { type: "dino-dash:set-theme", theme: selectedTheme },
+      targetOrigin,
+    );
+  }
 }
 
 /** Save and reflect the selected level in the accessible radio-card group.
@@ -60,7 +92,9 @@ function createGameFrame() {
   gameFrame.loading = "eager";
   gameFrame.tabIndex = 0;
   frameLoadTimer = window.setTimeout(() => {
-    showFrameError("The game is taking longer than expected to load. Refresh the page and try again.");
+    showFrameError(
+      "The game is taking longer than expected to load. Refresh the page and try again.",
+    );
   }, 15000);
   gameScreen.append(gameFrame);
   gameFrame.src = "game.html";
@@ -76,7 +110,12 @@ function sendDifficulty(start = false) {
   }
   const targetOrigin = location.origin === "null" ? "*" : location.origin;
   gameFrame.contentWindow.postMessage(
-    { type: "dino-dash:set-difficulty", difficulty: selectedLevel, start },
+    {
+      type: "dino-dash:set-difficulty",
+      difficulty: selectedLevel,
+      theme: selectedTheme,
+      start,
+    },
     targetOrigin,
   );
 }
@@ -129,7 +168,10 @@ function showGame(startImmediately = false) {
 function exitGame() {
   if (gameFrame?.contentWindow) {
     const targetOrigin = location.origin === "null" ? "*" : location.origin;
-    gameFrame.contentWindow.postMessage({ type: "dino-dash:clear-difficulty" }, targetOrigin);
+    gameFrame.contentWindow.postMessage(
+      { type: "dino-dash:clear-difficulty" },
+      targetOrigin,
+    );
   }
   clearTimeout(frameLoadTimer);
   gameFrame?.remove();
@@ -139,10 +181,12 @@ function exitGame() {
   gameLoading.hidden = false;
   gameLoading.classList.remove("has-error");
   gameLoading.querySelector(".loading-spinner").hidden = false;
-  gameLoading.querySelector(".loading-message").textContent = "Loading your game…";
+  gameLoading.querySelector(".loading-message").textContent =
+    "Loading your game…";
   gameScreen.hidden = true;
   launchScreen.hidden = false;
   removeStorage("dino-dash-level");
+  updateBestScoreSummary();
 }
 
 levels.forEach((button) =>
@@ -150,6 +194,11 @@ levels.forEach((button) =>
 );
 startButton.addEventListener("click", () => showGame());
 exitButton.addEventListener("click", exitGame);
+themeToggle?.addEventListener("click", () => {
+  const next = THEMES[(THEMES.indexOf(selectedTheme) + 1) % THEMES.length];
+  applyTheme(next);
+});
+
 easterEggTrigger.addEventListener("click", () => {
   logoTapCount += 1;
   clearTimeout(logoTapTimer);
@@ -162,11 +211,26 @@ easterEggTrigger.addEventListener("click", () => {
     logoTapCount = 0;
   }, 1500);
 });
-document.querySelector(".credits-close").addEventListener("click", () => creditsDialog.close());
+document
+  .querySelector(".credits-close")
+  .addEventListener("click", () => creditsDialog.close());
 creditsDialog.addEventListener("click", (event) => {
   if (event.target === creditsDialog) creditsDialog.close();
 });
 window.addEventListener("keydown", (event) => {
+  if (!launchScreen.hidden && !creditsDialog.open) {
+    if (event.code === "Digit1") selectLevel("easy");
+    else if (event.code === "Digit2") selectLevel("medium");
+    else if (event.code === "Digit3") selectLevel("hard");
+    else if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
+      const idx = levels.findIndex((l) => l.dataset.level === selectedLevel);
+      const nextIdx =
+        event.code === "ArrowRight"
+          ? (idx + 1) % levels.length
+          : (idx - 1 + levels.length) % levels.length;
+      selectLevel(levels[nextIdx].dataset.level);
+    }
+  }
   if (event.code !== "Space" || event.repeat) return;
   if (event.target.closest?.("button, a, input, select, textarea")) return;
   if (launchScreen.hidden) {
@@ -180,6 +244,6 @@ window.addEventListener("keydown", (event) => {
   showGame(true);
 });
 
+applyTheme(selectedTheme);
 selectLevel(selectedLevel);
 updateBestScoreSummary();
-

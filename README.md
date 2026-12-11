@@ -20,20 +20,24 @@ Then open [http://localhost:8000](http://localhost:8000).
 
 ## Controls
 
-- **Space** or **Up Arrow**: start, jump, or resume a paused run.
-- **Down Arrow**: duck; release to stand back up.
+- **Space**, **Up Arrow**, or **W**: start, jump, or resume a paused run (supports jump buffering right before landing).
+- **Down Arrow** or **S**: duck on the ground, or fast-fall while airborne; release to stand back up.
+- **P** or **Escape**: pause or resume an active run.
+- **M**: mute or unmute music and sound effects.
 - **R**: restart the run.
-- **Touch**: tap the game stage to jump.
-- Select **Easy**, **Medium**, or **Hard** on the launch screen before starting.
+- **Touch**: tap the game stage to jump, hold **DUCK ↓** (or swipe down) to duck or fast-fall.
+- Select **Easy**, **Medium**, or **Hard** (or press **1** / **2** / **3** / **←** / **→**) and switch **Theme** (Auto / Light / Dark) on the launch screen.
 
-When a browser tab becomes hidden, the run pauses. Return to the page and choose **Resume run** or press Space/Up Arrow to continue.
+When a browser tab becomes hidden, the run pauses. Return to the page and choose **Resume run**, press **P**, or press Space/Up Arrow to continue.
 
 ## Features
 
-- Three difficulty settings with independently varied obstacle gaps and gradually increasing speed.
-- Per-difficulty high score persistence, a rounded average, and a two-click reset.
-- Background music and recorded celebration effects, with synthesized movement cues.
-- System color scheme support and reduced-motion behavior for decorative effects.
+- Three difficulty settings with single and multi-cactus clusters, perched and flying birds, and gradually increasing speed.
+- Golden Amber Eggs (+25 bonus points) and rare Fossil Shields (absorb one collision with brief post-hit grace).
+- Smooth day/night cycle every 500 points with twinkling stars, crescent moon, and parallax desert ridges.
+- Per-difficulty high score persistence, a rounded average, end-of-run stats, and a two-click reset.
+- Background music and recorded celebration effects, synthesized movement/pickup cues, and persistent mute control.
+- Explicit Auto / Light / Dark theme switching alongside system color scheme and reduced-motion support.
 - An iframe readiness handshake with a loading indicator and a canvas-support error message.
 
 ## Technologies

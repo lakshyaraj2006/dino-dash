@@ -1,3 +1,7 @@
+import { readStorage, writeStorage } from "./storage.js";
+
+const MUTE_KEY = "dino-dash-muted";
+
 /**
  * Owns game music, recorded celebration clips, and synthesized gameplay cues.
  * @class
@@ -5,6 +9,7 @@
 export class AudioManager {
   constructor() {
     this.context = null;
+    this.muted = readStorage(MUTE_KEY) === "true";
     this.music = this.createAudio("../../assets/audios/music.mp3");
     this.musicRequested = false;
     if (this.music) {
@@ -12,9 +17,10 @@ export class AudioManager {
       this.music.setAttribute?.("loop", "");
       this.music.preload = "auto";
       this.music.volume = 1;
+      this.music.muted = this.muted;
       this.music.addEventListener("ended", () => {
         // Keep playback continuous if a browser misses the native loop transition.
-        if (this.musicRequested) {
+        if (this.musicRequested && !this.muted) {
           this.music.currentTime = 0;
           this.playMedia(this.music);
         }
@@ -27,11 +33,39 @@ export class AudioManager {
     Object.values(this.effects).filter(Boolean).forEach((audio) => {
       audio.preload = "auto";
       audio.volume = 1;
+      audio.muted = this.muted;
       audio.addEventListener("error", () => this.reportUnavailable());
     });
     this.available = Boolean(this.music || Object.values(this.effects).some(Boolean));
     this.synthAvailable = Boolean(globalThis.AudioContext || globalThis.webkitAudioContext);
     this.music?.addEventListener("error", () => this.reportUnavailable());
+  }
+
+  /** Persist and apply mute state across music and effects. @param {boolean} muted */
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    writeStorage(MUTE_KEY, String(this.muted));
+    if (this.music) {
+      this.music.muted = this.muted;
+      if (this.muted) {
+        try {
+          this.music.pause();
+        } catch {
+          // Ignore pause errors when audio is unavailable.
+        }
+      } else if (this.musicRequested && this.music.paused) {
+        this.playMedia(this.music);
+      }
+    }
+    Object.values(this.effects).filter(Boolean).forEach((audio) => {
+      audio.muted = this.muted;
+    });
+    return this.muted;
+  }
+
+  /** Flip mute state and return the updated boolean. */
+  toggleMute() {
+    return this.setMuted(!this.muted);
   }
 
   /** Notify the UI that an audio resource or browser API could not be used. */
@@ -77,8 +111,9 @@ export class AudioManager {
   /** Start or resume the looping background track for an active run. */
   startMusic() {
     this.musicRequested = true;
-    if (!this.music) return;
+    if (!this.music || this.muted) return;
     this.music.loop = true;
+    this.music.muted = false;
     if (this.music.paused) this.playMedia(this.music);
   }
 
@@ -87,6 +122,7 @@ export class AudioManager {
    * @param {boolean} [restart]
    */
   playMedia(audio, restart = false) {
+    if (this.muted) return;
     try {
       if (restart) {
         audio.pause();
@@ -118,9 +154,10 @@ export class AudioManager {
   }
 
   /** Play a recorded effect or synthesize a short gameplay cue.
-   * @param {"wohoo"|"fireworks"|"jump"|"duck"|"score"|"crash"} effect
+   * @param {"wohoo"|"fireworks"|"jump"|"duck"|"score"|"crash"|"pickup"|"shield"|"shieldBreak"} effect
    */
   play(effect) {
+    if (this.muted) return;
     const recording = this.effects[effect];
     if (recording) {
       this.playMedia(recording, true);
@@ -135,7 +172,7 @@ export class AudioManager {
       oscillator.type = "triangle";
       oscillator.frequency.setValueAtTime(420, now);
       oscillator.frequency.exponentialRampToValueAtTime(760, now + 0.12);
-      volume.gain.setValueAtTime(1, now);
+      volume.gain.setValueAtTime(0.45, now);
       volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
       oscillator.start(now);
       oscillator.stop(now + 0.15);
@@ -143,7 +180,7 @@ export class AudioManager {
       oscillator.type = "sine";
       oscillator.frequency.setValueAtTime(330, now);
       oscillator.frequency.exponentialRampToValueAtTime(145, now + 0.1);
-      volume.gain.setValueAtTime(1, now);
+      volume.gain.setValueAtTime(0.35, now);
       volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
       oscillator.start(now);
       oscillator.stop(now + 0.12);
@@ -153,15 +190,41 @@ export class AudioManager {
       oscillator.frequency.setValueAtTime(740, now + 0.1);
       oscillator.frequency.setValueAtTime(932, now + 0.2);
       oscillator.frequency.setValueAtTime(1175, now + 0.32);
-      volume.gain.setValueAtTime(1, now);
+      volume.gain.setValueAtTime(0.5, now);
       volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
       oscillator.start(now);
       oscillator.stop(now + 0.57);
+    } else if (effect === "pickup") {
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(660, now);
+      oscillator.frequency.setValueAtTime(990, now + 0.08);
+      volume.gain.setValueAtTime(0.45, now);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      oscillator.start(now);
+      oscillator.stop(now + 0.23);
+    } else if (effect === "shield") {
+      oscillator.type = "triangle";
+      oscillator.frequency.setValueAtTime(440, now);
+      oscillator.frequency.setValueAtTime(554, now + 0.07);
+      oscillator.frequency.setValueAtTime(659, now + 0.14);
+      oscillator.frequency.setValueAtTime(880, now + 0.21);
+      volume.gain.setValueAtTime(0.45, now);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      oscillator.start(now);
+      oscillator.stop(now + 0.37);
+    } else if (effect === "shieldBreak") {
+      oscillator.type = "triangle";
+      oscillator.frequency.setValueAtTime(784, now);
+      oscillator.frequency.exponentialRampToValueAtTime(220, now + 0.24);
+      volume.gain.setValueAtTime(0.5, now);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      oscillator.start(now);
+      oscillator.stop(now + 0.27);
     } else if (effect === "crash") {
       oscillator.type = "sawtooth";
       oscillator.frequency.setValueAtTime(240, now);
       oscillator.frequency.exponentialRampToValueAtTime(65, now + 0.24);
-      volume.gain.setValueAtTime(1, now);
+      volume.gain.setValueAtTime(0.55, now);
       volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
       oscillator.start(now);
       oscillator.stop(now + 0.27);

@@ -231,3 +231,119 @@ test("missing audio APIs do not prevent play", () => {
   audio.destroy();
   assert.equal(warned, true);
 });
+
+test("ducking in mid-air accelerates fast-fall", () => {
+  const normal = createRunner();
+  normal.start();
+  normal.jump();
+  normal.updateDino(2);
+
+  const fast = createRunner();
+  fast.start();
+  fast.jump();
+  fast.duck(true);
+  fast.updateDino(2);
+
+  assert.ok(fast.dino.vy > normal.dino.vy);
+  assert.ok(fast.dino.y > normal.dino.y);
+});
+
+test("jump buffering triggers a jump automatically upon landing", () => {
+  const events = [];
+  const runner = new DinoRunner({ getContext: () => ({}) }, () => {}, (ev) => events.push(ev));
+  runner.draw = () => {};
+  runner.groundY = 200;
+  runner.dino.y = 156;
+  runner.dino.vy = 6;
+  runner.dino.grounded = false;
+  runner.mode = "running";
+
+  assert.equal(runner.jump(), false);
+  assert.ok(runner.jumpBuffer > 0);
+  runner.updateDino(1);
+
+  assert.equal(runner.dino.grounded, false);
+  assert.equal(runner.dino.vy, -12.8);
+  assert.deepEqual(events, ["jump"]);
+});
+
+test("amber egg collectible awards +25 bonus points", () => {
+  const events = [];
+  const runner = new DinoRunner({ getContext: () => ({}) }, () => {}, (ev) => events.push(ev));
+  runner.draw = () => {};
+  runner.groundY = 200;
+  runner.dino.y = 160;
+  runner.mode = "running";
+  runner.nextObstacleAt = Infinity;
+  runner.collectibles = [
+    { type: "egg", x: 80, y: 165, baseY: 165, w: 15, h: 19, phase: 0 },
+  ];
+
+  runner.update(0);
+
+  assert.equal(runner.bonusScore, 25);
+  assert.equal(runner.score, 25);
+  assert.equal(runner.eggsCollected, 1);
+  assert.equal(runner.collectibles.length, 0);
+  assert.deepEqual(events, ["pickup"]);
+});
+
+test("fossil shield absorbs one collision and grants brief invincibility", () => {
+  const events = [];
+  const runner = new DinoRunner({ getContext: () => ({}) }, () => {}, (ev) => events.push(ev));
+  runner.draw = () => {};
+  runner.groundY = 200;
+  runner.dino.y = 160;
+  runner.mode = "running";
+  runner.nextObstacleAt = Infinity;
+  runner.hasShield = true;
+  runner.obstacles = [{ type: "cactus", x: 80, y: 164, w: 28, h: 36 }];
+
+  runner.update(0);
+
+  assert.equal(runner.mode, "running");
+  assert.equal(runner.hasShield, false);
+  assert.ok(runner.invincibleFrames > 0);
+  assert.equal(runner.obstacles.length, 0);
+  assert.deepEqual(events, ["shieldBreak"]);
+});
+
+test("day/night cycle progresses after 500 points and resets cleanly", () => {
+  const runner = createRunner();
+  runner.mode = "running";
+  runner.nextObstacleAt = Infinity;
+  runner.distance = 4500;
+
+  runner.update(2);
+  assert.ok(runner.score >= 500);
+  assert.ok(runner.nightBlend > 0);
+
+  runner.reset();
+  assert.equal(runner.nightBlend, 0);
+  assert.equal(runner.bonusScore, 0);
+  assert.equal(runner.hasShield, false);
+});
+
+test("theme preference persists and rejects invalid values", () => {
+  const runner = createRunner();
+  assert.equal(runner.setTheme("dark"), true);
+  assert.equal(readStorage("dino-dash-theme"), "dark");
+  assert.equal(runner.setTheme("neon"), false);
+  assert.equal(runner.theme, "dark");
+});
+
+test("audio mute state persists across instances", () => {
+  setGlobal("Audio", undefined);
+  setGlobal("AudioContext", undefined);
+  setGlobal("webkitAudioContext", undefined);
+
+  const audio = new AudioManager();
+  assert.equal(audio.muted, false);
+  assert.equal(audio.toggleMute(), true);
+  assert.equal(readStorage("dino-dash-muted"), "true");
+
+  const reloaded = new AudioManager();
+  assert.equal(reloaded.muted, true);
+  assert.equal(reloaded.setMuted(false), false);
+  assert.equal(readStorage("dino-dash-muted"), "false");
+});
